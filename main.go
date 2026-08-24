@@ -1,49 +1,43 @@
-
 package main
 
 import (
 	"fmt"
-	"io/ioutil"
 	"os"
-	"path/filepath"
 	"strings"
 )
 
 func main() {
-	dir := "."
-	if len(os.Args) > 1 {
-		dir = os.Args[1]
+	if len(os.Args) < 2 {
+		fmt.Println("Usage: commit-msg <diff-file>")
+		return
 	}
-	files := 0
-	lines := 0
-	var sizes []int64
-	filepath.Walk(dir, func(p string, info os.FileInfo, err error) error {
-		if err != nil || info.IsDir() {
-			return nil
-		}
-		if strings.HasPrefix(info.Name(), ".") {
-			return nil
-		}
-		files++
-		lines += countLines(p)
-		sizes = append(sizes, info.Size())
-		return nil
-	})
-	fmt.Printf("files=%d lines=%d size=%d\n", files, lines, sum(sizes))
-}
-
-func countLines(p string) int {
-	b, err := ioutil.ReadFile(p)
+	data, err := os.ReadFile(os.Args[1])
 	if err != nil {
-		return 0
+		fmt.Println("Error:", err)
+		return
 	}
-	return strings.Count(string(b), "\n") + 1
-}
-
-func sum(xs []int64) int64 {
-	var s int64
-	for _, x := range xs {
-		s += x
+	diff := string(data)
+	additions := strings.Count(diff, "+")
+	deletions := strings.Count(diff, "-")
+	files := strings.Count(diff, "diff --git")
+	hasTest := strings.Contains(diff, "_test.go") || strings.Contains(diff, "test_")
+	hasDoc := strings.Contains(diff, "README") || strings.Contains(diff, ".md")
+	fmt.Println("Commit Message Generator")
+	fmt.Println("=======================")
+	fmt.Printf("Changes: +%d -%d across %d files\n", additions, deletions, files)
+	if hasTest {
+		fmt.Println("Includes test changes")
 	}
-	return s
+	if hasDoc {
+		fmt.Println("Includes documentation")
+	}
+	if additions > deletions*3 {
+		fmt.Println("\nSuggested: feat: add new functionality")
+	} else if deletions > additions*3 {
+		fmt.Println("\nSuggested: refactor: remove unused code")
+	} else if hasTest {
+		fmt.Println("\nSuggested: test: add/update test cases")
+	} else {
+		fmt.Println("\nSuggested: fix: update existing implementation")
+	}
 }
